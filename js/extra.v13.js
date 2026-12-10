@@ -336,7 +336,7 @@ ${ctx.mode !== 'sub' ? `<button class="btn ghost w mt2" data-a="productPlan" dat
     const nsS = PV.notifState ? PV.notifState() : 'unsupported';
     const items = [
       ['Sincronização entre aparelhos', St.inClaude ? 'Ativa: seus dados ficam na sua conta Claude e aparecem no celular e no computador.' : St.hasSupabase ? 'Conta própria com Supabase: login por e-mail e dados privados por usuário.' : 'Configure o Supabase (gratuito) no arquivo config.js para ter login e sincronização. Sem ele, os dados ficam no aparelho.', St.mode === 'cloud', ''],
-      ['AI Coach, leitura de laudo e rótulo', PV.sample ? (St.inClaude ? 'Ativo: usa o Claude pelo próprio app (pede seu consentimento na primeira vez).' : 'Ativo pela função do servidor (/api/coach), com a chave guardada na Vercel.') : 'No site próprio: coloque ANTHROPIC_API_KEY nas variáveis da Vercel. Sem isso o Coach usa o motor local e os valores são digitados.', !!PV.sample, `<button class="btn sm" data-a="go" data-v="coach">${ic('spark', 14)} Abrir o Coach</button>`],
+      ['AI Coach, leitura de laudo e rótulo', St.inClaude ? (PV.sample ? 'Ativo: usa a IA da sua conta Claude (pede seu consentimento na primeira vez).' : 'A IA do Claude não está disponível nesta sessão.') : PV.sample && PV.sample.provider === 'gemini' ? 'Ativo com a sua chave gratuita do Google Gemini (fica só neste aparelho).' : PV.sample ? 'Ativo pela função do servidor do site.' : 'Desligado. Ative grátis com uma chave do Google em seu nome: sem custo para você nem para ninguém. Sem IA, o Coach responde por regras e os exames são digitados.', !!PV.sample, `<div class="row gap2 wrap">${!St.inClaude ? `<button class="btn sm ${PV.sample ? '' : 'pri'}" data-a="geminiSheet">${ic('spark', 14)} ${PV.geminiKey() ? 'Chave do Google' : 'Ativar IA grátis'}</button>` : ''}<button class="btn sm" data-a="go" data-v="coach">Abrir o Coach</button></div>`],
       ['Código de barras e tabela nutricional', 'Fotografe o código de barras: produto já salvo aparece na hora com “quanto comer hoje”. Produto novo: fotografe a tabela nutricional, o app lê, cadastra com o código e calcula a quantidade que cabe na sua dieta (ou troca por um item do cardápio).', true, `<button class="btn sm pri" data-a="scanSheet">${ic('grid', 14)} Escanear produto</button>`],
       ['Ler exames em PDF ou foto', 'Na Central Saúde → “Ler laudo”: o app lê o texto de todas as páginas do PDF do laboratório (ou as fotos) e preenche os resultados para você conferir.', !!PV.sample, `<button class="btn sm" data-a="go" data-v="saude">${ic('flask', 14)} Central Saúde</button>`],
       ['Exportar PDF', 'Gera PDF no próprio aparelho: relatório do período, Central Saúde (exames), treino e cardápio do dia. Dados também em CSV e JSON.', true, `<div class="row gap2 wrap"><button class="btn sm" data-a="programPDF">${ic('dl', 14)} Treino</button><button class="btn sm" data-a="planPDF">${ic('dl', 14)} Cardápio</button><button class="btn sm" data-a="healthPDF">${ic('dl', 14)} Exames</button><button class="btn sm" data-a="go" data-v="relat">Relatórios</button></div>`],
@@ -347,4 +347,69 @@ ${ctx.mode !== 'sub' ? `<button class="btn ghost w mt2" data-a="productPlan" dat
     ];
     return PV.head('Integrações', 'Tudo o que o app conecta, e como usar') + items.map(x => `<div class="card"><div class="row sb"><b class="sm">${esc(x[0])}</b><span class="pill ${x[2] ? '' : 'n'}">${x[2] ? 'ativo' : 'configurar'}</span></div><p class="xs mut mt2">${esc(x[1])}</p>${x[3] ? `<div class="mt2">${x[3]}</div>` : ''}</div>`).join('');
   };
+
+  /* ================= IA GRÁTIS NO SITE: chave do Google Gemini DA PRÓPRIA PESSOA =================
+     Para quem não usa o Claude. A chave fica só neste aparelho (não vai para a conta nem para o servidor),
+     as chamadas vão direto do celular ao Google e não consomem créditos do dono do app. */
+  const GKEY = 'pvfit-gemini-key', GMODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  PV.geminiKey = () => { try { return localStorage.getItem(GKEY) || ''; } catch (e) { return ''; } };
+  const b64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(b); });
+  PV.geminiSampler = key => {
+    const f = async (input, opts) => {
+      opts = opts || {};
+      const msgs = typeof input === 'string' ? [{ role: 'user', content: input }] : input.map(m => ({ role: m.role, content: m.content }));
+      const contents = msgs.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: typeof m.content === 'string' ? m.content : (m.content || []).filter(x => x.type === 'text').map(x => x.text).join('\n') }] }));
+      const last = contents[contents.length - 1];
+      for (const b of opts.images || []) last.parts.unshift({ inline_data: { mime_type: b.type || 'image/jpeg', data: await b64(b) } });
+      for (const b of opts.docs || []) last.parts.unshift({ inline_data: { mime_type: 'application/pdf', data: await b64(b) } });
+      const body = JSON.stringify({ contents, generationConfig: { maxOutputTokens: Math.min(8192, Math.max(1500, opts.maxTokens || 2000)), temperature: 0.4, thinkingConfig: { thinkingBudget: 0 } } });
+      let lastErr = null;
+      for (const model of GMODELS) {
+        let r, j;
+        try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body }); j = await r.json().catch(() => ({})); }
+        catch (e) { lastErr = { code: 'unavailable', message: 'Sem conexão com a IA do Google' }; continue; }
+        if (r.ok) {
+          const text = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(x => x.text || '').join('');
+          if (!text && j.promptFeedback && j.promptFeedback.blockReason) throw { code: 'unavailable', message: 'A IA recusou este conteúdo' };
+          if (opts.onText) opts.onText({ text, delta: text });
+          return { text, truncated: false };
+        }
+        const msg = (j.error && j.error.message) || '';
+        if (r.status === 400 && /API key/i.test(msg) || r.status === 403) throw { code: 'not_granted', message: 'Chave do Google inválida ou sem permissão. Confira em Integrações' };
+        if (r.status === 429) { lastErr = { code: 'rate_limited', message: 'Limite gratuito do Google atingido. Tente daqui a pouco' }; continue; }
+        lastErr = { code: 'unavailable', message: msg || 'Falha na IA do Google' };
+      }
+      throw lastErr || { code: 'unavailable', message: 'Falha na IA do Google' };
+    };
+    f.limits = async () => ({ images: true });
+    f.provider = 'gemini';
+    return f;
+  };
+  PV.initGemini = () => { const k = PV.geminiKey(); if (k && !St.inClaude) { PV.sample = PV.geminiSampler(k); return true; } return false; };
+  A.geminiSheet = () => {
+    const has = !!PV.geminiKey();
+    PV.form = { gk: '' };
+    PV.sheet('IA grátis com o Google Gemini', `<p class="sm">Para usar o AI Coach, a leitura de laudo e a de rótulo <b>sem custo</b>, use uma chave gratuita do Google <b>em seu nome</b>. Leva 2 minutos e não precisa de cartão.</p>
+<ol class="sm mt2" style="padding-left:18px;line-height:1.6"><li>Abra <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--acc);font-weight:600">aistudio.google.com/apikey</a> e entre com sua conta Google.</li><li>Toque em <b>Create API key</b> (ou "Criar chave de API") e copie a chave (começa com <code>AIza</code>).</li><li>Cole abaixo e toque em <b>Testar e salvar</b>.</li></ol>
+<div class="mt">${PV.fi('gk', has ? 'Trocar a chave (a atual está salva)' : 'Sua chave do Google', '', 'text', 'placeholder="AIza..." autocomplete="off" autocapitalize="off" spellcheck="false"')}</div>
+<button class="btn pri w mt2" data-a="geminiSave">${ic('check', 16)} Testar e salvar</button>${has ? `<button class="btn ghost w mt2" data-a="geminiDel">${ic('trash', 15)} Remover a chave deste aparelho</button>` : ''}
+<div id="gkRes" class="mt2"></div>
+<div class="banner mt" style="border-color:var(--warn)">${ic('shield')}<div class="xs"><b>Privacidade:</b> no plano gratuito, o Google pode usar o que é enviado para melhorar os produtos dele. O app só envia à IA o necessário para responder (seus registros resumidos, ou o laudo/rótulo que você escolher ler). Se preferir, não ative: tudo funciona sem IA, com o Coach por regras e os exames digitados. A chave fica <b>só neste aparelho</b>, não vai para a sua conta nem para o dono do app.</div></div>`, { tall: true });
+  };
+  A.geminiSave = async () => {
+    const i = PV.$('[data-k="gk"]'), k = ((i && i.value) || PV.form.gk || '').trim(), res = PV.$('#gkRes');
+    if (!/^AIza[\w-]{20,}$/.test(k)) { if (res) res.innerHTML = '<div class="empty">A chave do Google começa com “AIza” e tem cerca de 39 caracteres.</div>'; return; }
+    if (res) res.innerHTML = '<div class="empty">Testando a chave…</div>';
+    try {
+      const r = await PV.geminiSampler(k)('Responda apenas: ok', { maxTokens: 50 });
+      if (!r.text) throw { message: 'sem resposta' };
+      try { localStorage.setItem(GKEY, k); } catch (e) { /* sem armazenamento */ }
+      PV.sample = PV.geminiSampler(k); St.mut('core', c => { c.settings.aiOn = true; });
+      PV.closeSheet(); PV.toast('IA ativada neste aparelho'); PV.render();
+    } catch (e) { if (res) res.innerHTML = `<div class="empty">${esc((e && e.message) || 'Não funcionou')}. Confira se copiou a chave inteira.</div>`; }
+  };
+  A.geminiDel = () => { try { localStorage.removeItem(GKEY); } catch (e) { /* segue */ } if (PV.sample && PV.sample.provider === 'gemini') PV.sample = null; PV.closeSheet(); PV.toast('Chave removida deste aparelho'); PV.render(); };
+  /* Card para o Coach e a Central Saúde quando não há IA (site próprio) */
+  PV.aiOffer = () => (St.inClaude || PV.sample ? '' : `<div class="banner mb">${ic('spark')}<div class="f1 sm"><b>Quer a IA de graça?</b> Ative com uma chave gratuita do Google, em seu nome.</div><button class="btn sm pri" data-a="geminiSheet">Ativar</button></div>`);
+  PV.initGemini();
 }

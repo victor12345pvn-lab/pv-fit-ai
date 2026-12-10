@@ -758,7 +758,7 @@ ${c && c.items.length ? PV.improveCard(score != null && score < 0.85 ? 'Para sub
     const msgs = St.doc('chat').msgs || [];
     const ai = PV.sample && core().settings.aiOn !== false;
     return `<div class="row sb mb"><div><h1>AI Coach</h1><p class="xs mut">${ai ? 'IA conectada · analisa seus dados reais' : 'Modo local · respostas por regras com seus dados'}</p></div>${msgs.length ? `<button class="ib" data-a="chatClear" aria-label="Limpar conversa">${ic('trash')}</button>` : ''}</div>
-${msgs.length ? '' : `<div class="card glow"><div class="row gap">${ic('spark', 26, 'acc')}<div><b>Pergunte sobre seu treino, dieta e evolução.</b><p class="sm mut">Eu uso apenas o que você registrou. Quando faltar dado, eu aviso.</p></div></div></div>`}
+${PV.aiOffer ? PV.aiOffer() : ''}${msgs.length ? '' : `<div class="card glow"><div class="row gap">${ic('spark', 26, 'acc')}<div><b>Pergunte sobre seu treino, dieta e evolução.</b><p class="sm mut">Eu uso apenas o que você registrou. Quando faltar dado, eu aviso.</p></div></div></div>`}
 <div class="hs mt mb">${QUESTIONS.map(q => `<button class="chip" data-a="chatQ" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>
 <div class="msgs" id="msgs">${msgs.map(m => `<div class="msg ${m.r === 'u' ? 'u' : 'a'}">${m.r === 'u' ? esc(m.t) : PV.md(m.t)}</div>`).join('')}</div>
 <div class="composer"><input class="in f1" id="chatIn" placeholder="Pergunte ao coach…" style="margin:0" ${ui.chatBusy ? 'disabled' : ''}><button class="btn pri" data-a="chatSend" aria-label="Enviar" ${ui.chatBusy ? 'disabled' : ''}>${ic('send', 18)}</button></div>
@@ -1367,7 +1367,7 @@ ${cs.length ? cs.map(c => { const dw = c.w0 != null && c.w1 != null ? c.w1 - c.w
   const blobToB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); });
   PV.initRemoteAI = async () => {
     const url = (window.PV_CONFIG || {}).aiEndpoint;
-    if (!url || location.protocol === 'file:') return;
+    if (!url || location.protocol === 'file:' || (PV.sample && PV.sample.provider === 'gemini')) return;
     try {
       const r = await fetch(url, { method: 'GET' });
       const j = r.ok ? await r.json() : null;

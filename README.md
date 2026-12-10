@@ -36,7 +36,10 @@ Sem Supabase configurado, o app funciona do mesmo jeito, mas os dados ficam só 
 2. Depois de publicado, em **Settings → Domains** dá para trocar o nome do endereço.
 3. No Supabase, em **Authentication → URL Configuration → Site URL**, coloque o endereço da Vercel.
 
-### 3. AI Coach com IA (opcional)
+### 3. IA sem custo para o dono do app (recomendado)
+Cada pessoa pode ativar a IA com uma **chave gratuita do Google Gemini em nome dela**: Central → Integrações → **Ativar IA grátis** (ou no AI Coach). A chave fica só no aparelho da pessoa, as chamadas vão direto ao Google e não usam créditos de ninguém. Aviso: no plano gratuito, o Google pode usar o conteúdo enviado para melhorar os produtos dele (o app avisa antes).
+
+### 3b. AI Coach pago pelo dono do app (opcional)
 1. Crie uma chave em console.anthropic.com (**API Keys**) e defina um limite de gasto mensal em **Billing → Limits**.
 2. Na Vercel: **Settings → Environment Variables**, adicione:
    - `ANTHROPIC_API_KEY` = sua chave (**fica só no servidor, nunca no app**)
