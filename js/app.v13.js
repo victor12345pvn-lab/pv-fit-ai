@@ -875,7 +875,7 @@ ${f.goalMode !== 'auto' ? `<div class="mt">${PV.fs('goal', 'Objetivo', f.goal, O
 <div class="card mt"><h4>Metodologia</h4><ul class="dots xs mut mt2">${t.explain.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
     }
     return `<div class="steps">${OB.map((_, i) => `<i class="${i <= s ? 'on' : ''}"></i>`).join('')}</div>${body}
-<div class="row gap mt" style="margin-top:22px">${s > 0 ? `<button class="btn f1" data-a="obNav" data-v="-1">Voltar</button>` : ''}<button class="btn pri f1" data-a="obNav" data-v="1">${s === OB.length - 1 ? 'Começar' : s === 0 ? 'Configurar' : 'Continuar'}</button></div>`;
+<div class="row gap mt" style="margin-top:22px">${s > 0 ? `<button class="btn f1" data-a="obNav" data-v="-1">Voltar</button>` : ''}<button class="btn pri f1" data-a="obNav" data-v="1">${s === OB.length - 1 ? 'Começar' : s === 0 ? 'Configurar' : 'Continuar'}</button></div>${s === 0 ? `<label class="btn ghost w mt2" style="cursor:pointer">${ic('ul', 16)} Já tenho um backup: restaurar meus dados<input type="file" accept="application/json,.json" data-c="importJSON" style="display:none"></label><p class="xs mut c mt2">Use o arquivo de "Exportar tudo" de outra versão do app. Restaura perfil, treinos, dieta e histórico e pula esta configuração.</p>` : ''}`;
   };
   A.obSplit = k => { PV.form._split = k; PV.refreshForm(); };
   A.obExcl = (id, el) => { const a = PV.form._excl || (core().exclude || []).slice(); PV.form._excl = a.includes(id) ? a.filter(x => x !== id) : a.concat(id); el.classList.toggle('on'); };
