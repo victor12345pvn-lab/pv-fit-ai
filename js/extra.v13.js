@@ -351,7 +351,7 @@ ${ctx.mode !== 'sub' ? `<button class="btn ghost w mt2" data-a="productPlan" dat
   /* ================= IA GRÁTIS NO SITE: chave do Google Gemini DA PRÓPRIA PESSOA =================
      Para quem não usa o Claude. A chave fica só neste aparelho (não vai para a conta nem para o servidor),
      as chamadas vão direto do celular ao Google e não consomem créditos do dono do app. */
-  const GKEY = 'pvfit-gemini-key', GMODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  const GKEY = 'pvfit-gemini-key', GMODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'];
   PV.geminiKey = () => { try { return localStorage.getItem(GKEY) || ''; } catch (e) { return ''; } };
   const b64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(b); });
   PV.geminiSampler = key => {
@@ -362,19 +362,25 @@ ${ctx.mode !== 'sub' ? `<button class="btn ghost w mt2" data-a="productPlan" dat
       const last = contents[contents.length - 1];
       for (const b of opts.images || []) last.parts.unshift({ inline_data: { mime_type: b.type || 'image/jpeg', data: await b64(b) } });
       for (const b of opts.docs || []) last.parts.unshift({ inline_data: { mime_type: 'application/pdf', data: await b64(b) } });
-      const body = JSON.stringify({ contents, generationConfig: { maxOutputTokens: Math.min(8192, Math.max(1500, opts.maxTokens || 2000)), temperature: 0.4, thinkingConfig: { thinkingBudget: 0 } } });
+      // modelos 3.x "pensam" antes de responder: folga extra de tokens para a resposta não sair cortada
+      const want = Math.min(8192, Math.max(1500, opts.maxTokens || 2000));
+      const bodyFor = (model, think) => JSON.stringify({ contents, generationConfig: Object.assign({ maxOutputTokens: /^gemini-2\./.test(model) ? want : Math.min(16384, want + 4096), temperature: 0.4 }, think && /^gemini-2\./.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) });
       let lastErr = null;
-      for (const model of GMODELS) {
+      const models = PV._gModel ? [PV._gModel].concat(GMODELS.filter(m => m !== PV._gModel)) : GMODELS;
+      for (const model of models) {
+        const body = bodyFor(model, true);
         let r, j;
         try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body }); j = await r.json().catch(() => ({})); }
         catch (e) { lastErr = { code: 'unavailable', message: 'Sem conexão com a IA do Google (' + ((e && e.message) || 'rede') + ')' }; continue; }
         if (r.ok) {
+          PV._gModel = model;
           const text = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(x => x.text || '').join('');
           if (!text && j.promptFeedback && j.promptFeedback.blockReason) throw { code: 'unavailable', message: 'A IA recusou este conteúdo' };
           if (opts.onText) opts.onText({ text, delta: text });
           return { text, truncated: false };
         }
         const msg = (j.error && j.error.message) || '';
+        if (r.status === 404 || /no longer available|not found|not supported|deprecated/i.test(msg)) { lastErr = { code: 'unavailable', message: 'Google: ' + msg }; continue; }
         if ((r.status === 400 && /api key|api_key/i.test(msg)) || r.status === 401 || r.status === 403) throw { code: 'not_granted', message: 'O Google recusou a chave: ' + (msg || 'inválida ou sem permissão') };
         if (r.status === 429) { lastErr = { code: 'rate_limited', message: 'Limite gratuito do Google atingido. Tente daqui a pouco' }; continue; }
         lastErr = { code: 'unavailable', message: 'Google: ' + (msg || 'erro ' + r.status) };
