@@ -5,7 +5,7 @@
    projetos antigos: a "anon public key"). Essa chave é pública por natureza: a proteção dos dados vem das regras RLS do arquivo supabase/schema.sql.
    aiEndpoint: função do AI Coach na Vercel (api/coach.js). Só funciona com a ANTHROPIC_API_KEY configurada na Vercel. */
 window.PV_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: '',
+  supabaseUrl: 'https://nsezfnewtkwaybgzeygx.supabase.co',
+  supabaseAnonKey: 'sb_publishable_wFOGrEXISQByk5adfOLoZQ_fkKPZrPj',
   aiEndpoint: '/api/coach'
 };
