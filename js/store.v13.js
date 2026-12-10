@@ -211,6 +211,17 @@
     if (!data || !data.docs || !data.docs.core) throw new Error('Arquivo inválido');
     Object.keys(data.docs).forEach(id => { if (/^(core|body|chat|cardio|d-\d{4}-\d{2}|w-\d{4}-\d{2})$/.test(id)) St.mut(id, d => { Object.keys(d).forEach(k => delete d[k]); Object.assign(d, data.docs[id]); }); });
   };
+  /* Exclui a conta de login (site com Supabase): apaga os dados e o usuário, e libera o e-mail para novo cadastro */
+  St.deleteAccount = async () => {
+    if (!St.sb || !St.uid) throw new Error('Sem conta conectada');
+    const uid = St.uid;
+    await St.wipe();
+    const { error } = await St.sb.rpc('delete_my_account');
+    try { localStorage.removeItem(LS + ':' + uid); localStorage.removeItem('pvfit-gemini-key'); } catch (e) { /* segue */ }
+    try { await St.sb.auth.signOut(); } catch (e) { /* segue */ }
+    St.uid = null; St.docs = {}; St.status = 'login'; St.onChange && St.onChange('status');
+    if (error) throw new Error('Seus dados foram apagados, mas o login não pôde ser removido (' + error.message + ')');
+  };
   St.wipe = async () => {
     const ids = Object.keys(St.docs);
     if (St.db && St.uid) { for (const id of ids) { try { await St.db.collection('data/users/' + St.uid).doc(id).delete(); } catch (e) { /* segue */ } } }

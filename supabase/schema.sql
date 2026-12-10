@@ -31,3 +31,23 @@ create policy "pv_docs_delete_own" on public.pv_docs for delete using (auth.uid(
 -- Limite de tamanho por documento (proteção contra abuso): 1 MB
 alter table public.pv_docs drop constraint if exists pv_docs_size;
 alter table public.pv_docs add constraint pv_docs_size check (pg_column_size(data) < 1048576);
+
+-- Excluir a própria conta (botão "Excluir minha conta" no app).
+-- Apaga o usuário do login; os documentos dele somem junto (on delete cascade). Libera o e-mail para novo cadastro.
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'não autenticado';
+  end if;
+  delete from public.pv_docs where user_id = auth.uid();
+  delete from auth.users where id = auth.uid();
+end;
+$$;
+
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
