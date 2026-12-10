@@ -2,15 +2,34 @@
    A chave da API fica só no servidor (variável de ambiente ANTHROPIC_API_KEY) e nunca vai para o celular.
    Só responde a usuários logados no app (token do Supabase conferido a cada chamada).
    Variáveis na Vercel: ANTHROPIC_API_KEY (obrigatória para a IA), SUPABASE_URL, SUPABASE_ANON_KEY,
-   ANTHROPIC_MODEL (opcional, padrão claude-haiku-5-5), AI_DAILY_LIMIT (opcional, perguntas por pessoa por dia, padrão 40). */
+   ANTHROPIC_MODEL (opcional, padrão claude-haiku-5-5), AI_DAILY_LIMIT (opcional, perguntas por pessoa por dia, padrão 40),
+   AI_ALLOWED_EMAILS (opcional): e-mails separados por vírgula que podem usar a IA paga pelo dono. Se definido, só eles usam;
+   os demais usam a IA grátis com a própria chave do Google, ou o motor local. */
 const MODEL = process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5';
 const LIMIT = +process.env.AI_DAILY_LIMIT || 40;
 const usage = new Map(); // limite simples por instância (melhor esforço)
+const ALLOWED = (process.env.AI_ALLOWED_EMAILS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+
+/* Confere o login no Supabase e devolve { id, email } ou null */
+async function whoIs(auth) {
+  const sbUrl = process.env.SUPABASE_URL, sbKey = process.env.SUPABASE_ANON_KEY;
+  if (!sbUrl || !sbKey || !/^Bearer\s+\S+/.test(auth || '')) return null;
+  const u = await fetch(sbUrl.replace(/\/$/, '') + '/auth/v1/user', { headers: { Authorization: auth, apikey: sbKey } });
+  if (!u.ok) return null;
+  const j = await u.json();
+  return { id: j.id, email: String(j.email || '').toLowerCase() };
+}
+const allowed = who => !!who && (!ALLOWED.length || ALLOWED.includes(who.email));
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const hasKey = !!process.env.ANTHROPIC_API_KEY;
-  if (req.method === 'GET') return res.status(200).json({ ok: true, ai: hasKey, images: hasKey });
+  if (req.method === 'GET') {
+    // Com lista de e-mails, só diz "IA ativa" para quem está nela (o app manda o login junto)
+    let ok = hasKey;
+    if (hasKey && ALLOWED.length) { try { ok = allowed(await whoIs(req.headers.authorization)); } catch (e) { ok = false; } }
+    return res.status(200).json({ ok: true, ai: ok, images: ok });
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido' });
   if (!hasKey) return res.status(503).json({ code: 'not_granted', error: 'IA não configurada neste site' });
 
@@ -21,9 +40,10 @@ module.exports = async (req, res) => {
   if (!/^Bearer\s+\S+/.test(auth)) return res.status(401).json({ code: 'not_granted', error: 'Faça login para usar o AI Coach' });
   let uid;
   try {
-    const u = await fetch(sbUrl.replace(/\/$/, '') + '/auth/v1/user', { headers: { Authorization: auth, apikey: sbKey } });
-    if (!u.ok) return res.status(401).json({ code: 'not_granted', error: 'Sessão expirada: entre de novo' });
-    uid = (await u.json()).id;
+    const who = await whoIs(auth);
+    if (!who) return res.status(401).json({ code: 'not_granted', error: 'Sessão expirada: entre de novo' });
+    if (!allowed(who)) return res.status(403).json({ code: 'not_granted', error: 'A IA deste site é só para o dono. Ative a IA grátis com sua chave do Google' });
+    uid = who.id;
   } catch (e) { return res.status(502).json({ error: 'Falha ao verificar o login' }); }
 
   // 2) Limite diário por pessoa

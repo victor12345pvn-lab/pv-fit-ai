@@ -46,6 +46,7 @@ Cada pessoa pode ativar a IA com uma **chave gratuita do Google Gemini em nome d
    - `SUPABASE_URL` = a mesma Project URL
    - `SUPABASE_ANON_KEY` = a mesma publishable key do `config.js`
    - opcional: `AI_DAILY_LIMIT` (perguntas por pessoa por dia, padrão 40) e `ANTHROPIC_MODEL` (padrão `claude-haiku-5-5`)
+   - opcional: `AI_ALLOWED_EMAILS` = seu e-mail (ou vários, separados por vírgula). Assim **só você** usa a IA paga; os outros usam a IA grátis com a chave do Google deles
 3. **Deployments → ⋯ → Redeploy**.
 
 A função só responde a quem está logado no app e respeita o limite diário por pessoa. Todo o uso de todos os usuários é cobrado na sua conta da Anthropic.

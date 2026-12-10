@@ -184,9 +184,10 @@
     if (r.error) throw r.error;
     if (!r.data.session) return 'confirm';
     await afterLogin(r.data.session.user);
+    try { if (window.PV && PV.initRemoteAI && !(PV.sample && PV.sample.provider === 'gemini')) { PV.sample = null; PV.initRemoteAI(); } } catch (e) { /* segue */ }
     return 'ok';
   };
-  St.signOut = async () => { St.flushAll(); try { await St.sb.auth.signOut(); } catch (e) { /* segue */ } St.uid = null; St.docs = {}; St.status = 'login'; St.onChange && St.onChange('status'); };
+  St.signOut = async () => { St.flushAll(); try { await St.sb.auth.signOut(); } catch (e) { /* segue */ } if (window.PV && PV.sample && PV.sample.provider !== 'gemini') PV.sample = null; St.uid = null; St.docs = {}; St.status = 'login'; St.onChange && St.onChange('status'); };
   St.useLocalOnly = () => { try { localStorage.setItem('pvfit-localonly', '1'); } catch (e) { /* ignore */ } St.backend = 'local'; St.status = 'aparelho'; St.docs = {}; loadLocal(); if (!St.docs.core) St.doc('core'); St.onChange && St.onChange('data'); };
   St.useAccount = () => { try { localStorage.removeItem('pvfit-localonly'); } catch (e) { /* ignore */ } location.reload(); };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && St.backend === 'supabase' && St.uid) St.pull(false); });

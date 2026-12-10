@@ -1373,7 +1373,8 @@ ${cs.length ? cs.map(c => { const dw = c.w0 != null && c.w1 != null ? c.w1 - c.w
     const url = (window.PV_CONFIG || {}).aiEndpoint;
     if (!url || location.protocol === 'file:' || (PV.sample && PV.sample.provider === 'gemini')) return;
     try {
-      const r = await fetch(url, { method: 'GET' });
+      let tk = ''; try { if (St.sb) { const ss = await St.sb.auth.getSession(); tk = ss && ss.data && ss.data.session ? ss.data.session.access_token : ''; } } catch (e) { /* sem sessão */ }
+      const r = await fetch(url, { method: 'GET', headers: tk ? { Authorization: 'Bearer ' + tk } : {} });
       const j = r.ok ? await r.json() : null;
       if (!j || !j.ai) return;
       const f = async (input, opts) => {
