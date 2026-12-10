@@ -1385,7 +1385,7 @@ ${cs.length ? cs.map(c => { const dw = c.w0 != null && c.w1 != null ? c.w1 - c.w
         let token = '';
         try { if (St.sb) { const s = await St.sb.auth.getSession(); token = s && s.data && s.data.session ? s.data.session.access_token : ''; } } catch (e) { /* sem sessão */ }
         if (!token) throw { code: 'not_granted', message: 'Entre na sua conta para usar a IA' };
-        const rr = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ messages: msgs }) });
+        const rr = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ messages: msgs, maxTokens: opts.maxTokens || 0 }) });
         const jj = await rr.json().catch(() => ({}));
         if (!rr.ok) throw { code: jj.code || 'unavailable', message: jj.error || 'Falha na IA' };
         if (opts.onText) opts.onText({ text: jj.text, delta: jj.text });
@@ -1403,7 +1403,7 @@ ${cs.length ? cs.map(c => { const dw = c.w0 != null && c.w1 != null ? c.w1 - c.w
     await St.init();
     PV.applyTheme(); PV.render();
     try { const g = new URLSearchParams(location.search).get('go'); if (g && P[g]) { PV.go(g); history.replaceState(null, '', location.pathname); } } catch (e) { /* segue */ }
-    if (St.inClaude) { try { const s = await window.claude.use('sample'); if (s) { PV.sample = s; if (!ui.page && ui.tab === 'coach') PV.render(); } } catch (e) { PV.sample = null; } }
+    if (St.inClaude) { try { const s = await window.claude.use('sample'); if (s) { PV.sample = (inp, o) => { const q = Object.assign({}, o || {}); delete q.maxTokens; return s(inp, q); }; PV.sample.limits = s.limits ? (...a) => s.limits(...a) : undefined; if (!ui.page && ui.tab === 'coach') PV.render(); } } catch (e) { PV.sample = null; } }
     else PV.initRemoteAI();
     if (!St.inClaude && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
     new MutationObserver(() => { if (core().settings.theme === 'auto') PV.applyTheme(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

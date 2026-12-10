@@ -270,7 +270,7 @@ Responda SOMENTE com JSON: {"data":"AAAA-MM-DD da coleta ou null","lab":"nome do
     const out = { d: null, lab: null, res: {}, outros: [] };
     for (const c of calls) {
       step(c.label);
-      const r = await PV.sample(LAB_PROMPT() + (c.text ? '\n\nTEXTO DO LAUDO (extraído do PDF):\n' + c.text : ''), c.images ? { images: c.images, modelTier: 'default' } : { modelTier: 'default' });
+      const r = await PV.sample(LAB_PROMPT() + (c.text ? '\n\nTEXTO DO LAUDO (extraído do PDF):\n' + c.text : ''), c.images ? { images: c.images, modelTier: 'default', maxTokens: 8000 } : { modelTier: 'default', maxTokens: 8000 });
       const j = parseJ(r && r.text); if (!j) continue;
       if (!out.d && /^\d{4}-\d{2}-\d{2}$/.test(j.data || '') && j.data <= today()) out.d = j.data;
       if (!out.lab && j.lab) out.lab = String(j.lab).slice(0, 60);

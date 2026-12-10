@@ -59,7 +59,7 @@
     const img = await PV.resizeImage(file, 1600);
     const r = await PV.sample(`Leia a TABELA NUTRICIONAL deste rótulo de alimento brasileiro. Copie os números exatamente como estão (não estime). Responda SOMENTE com JSON:
 {"nome":"nome do produto se aparecer ou null","porcao_g":30,"medida":"ex.: 1 unidade, 2 colheres (30 g) ou null","por100":{"kcal":0,"p":0,"c":0,"f":0,"fib":0} ou null,"porporcao":{"kcal":0,"p":0,"c":0,"f":0,"fib":0} ou null,"legivel":true}
-Use ponto decimal. "p" = proteínas, "c" = carboidratos totais, "f" = gorduras totais, "fib" = fibra alimentar. Se uma coluna não existir, use null nela. Se não for uma tabela nutricional legível, "legivel": false.`, { images: [img], modelTier: 'default' });
+Use ponto decimal. "p" = proteínas, "c" = carboidratos totais, "f" = gorduras totais, "fib" = fibra alimentar. Se uma coluna não existir, use null nela. Se não for uma tabela nutricional legível, "legivel": false.`, { images: [img], modelTier: 'default', maxTokens: 1000 });
     const m = String(r && r.text || '').match(/\{[\s\S]*\}/); let j = null; try { j = m ? JSON.parse(m[0]) : null; } catch (e) { j = null; }
     if (!j || j.legivel === false) throw { message: 'Não consegui ler a tabela. Tire a foto de frente, com boa luz, só da tabela' };
     const port = +j.porcao_g > 0 ? +j.porcao_g : null;

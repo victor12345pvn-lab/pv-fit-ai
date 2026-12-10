@@ -44,7 +44,7 @@ module.exports = async (req, res) => {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 1200, messages: clean })
+      body: JSON.stringify({ model: MODEL, max_tokens: Math.min(8000, Math.max(1200, +body.maxTokens || 1200)), messages: clean })
     });
     const j = await r.json();
     if (!r.ok) return res.status(r.status === 429 ? 429 : 502).json({ code: r.status === 429 ? 'rate_limited' : 'unavailable', error: (j.error && j.error.message) || 'Falha na IA' });
