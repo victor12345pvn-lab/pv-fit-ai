@@ -366,8 +366,8 @@ ${ctx.mode !== 'sub' ? `<button class="btn ghost w mt2" data-a="productPlan" dat
       let lastErr = null;
       for (const model of GMODELS) {
         let r, j;
-        try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body }); j = await r.json().catch(() => ({})); }
-        catch (e) { lastErr = { code: 'unavailable', message: 'Sem conexão com a IA do Google' }; continue; }
+        try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body }); j = await r.json().catch(() => ({})); }
+        catch (e) { lastErr = { code: 'unavailable', message: 'Sem conexão com a IA do Google (' + ((e && e.message) || 'rede') + ')' }; continue; }
         if (r.ok) {
           const text = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(x => x.text || '').join('');
           if (!text && j.promptFeedback && j.promptFeedback.blockReason) throw { code: 'unavailable', message: 'A IA recusou este conteúdo' };
@@ -375,9 +375,9 @@ ${ctx.mode !== 'sub' ? `<button class="btn ghost w mt2" data-a="productPlan" dat
           return { text, truncated: false };
         }
         const msg = (j.error && j.error.message) || '';
-        if (r.status === 400 && /API key/i.test(msg) || r.status === 403) throw { code: 'not_granted', message: 'Chave do Google inválida ou sem permissão. Confira em Integrações' };
+        if ((r.status === 400 && /api key|api_key/i.test(msg)) || r.status === 401 || r.status === 403) throw { code: 'not_granted', message: 'O Google recusou a chave: ' + (msg || 'inválida ou sem permissão') };
         if (r.status === 429) { lastErr = { code: 'rate_limited', message: 'Limite gratuito do Google atingido. Tente daqui a pouco' }; continue; }
-        lastErr = { code: 'unavailable', message: msg || 'Falha na IA do Google' };
+        lastErr = { code: 'unavailable', message: 'Google: ' + (msg || 'erro ' + r.status) };
       }
       throw lastErr || { code: 'unavailable', message: 'Falha na IA do Google' };
     };
@@ -390,23 +390,29 @@ ${ctx.mode !== 'sub' ? `<button class="btn ghost w mt2" data-a="productPlan" dat
     const has = !!PV.geminiKey();
     PV.form = { gk: '' };
     PV.sheet('IA grátis com o Google Gemini', `<p class="sm">Para usar o AI Coach, a leitura de laudo e a de rótulo <b>sem custo</b>, use uma chave gratuita do Google <b>em seu nome</b>. Leva 2 minutos e não precisa de cartão.</p>
-<ol class="sm mt2" style="padding-left:18px;line-height:1.6"><li>Abra <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--acc);font-weight:600">aistudio.google.com/apikey</a> e entre com sua conta Google.</li><li>Toque em <b>Create API key</b> (ou "Criar chave de API") e copie a chave (começa com <code>AIza</code>).</li><li>Cole abaixo e toque em <b>Testar e salvar</b>.</li></ol>
-<div class="mt">${PV.fi('gk', has ? 'Trocar a chave (a atual está salva)' : 'Sua chave do Google', '', 'text', 'placeholder="AIza..." autocomplete="off" autocapitalize="off" spellcheck="false"')}</div>
+<ol class="sm mt2" style="padding-left:18px;line-height:1.6"><li>Abra <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--acc);font-weight:600">aistudio.google.com/apikey</a> e entre com sua conta Google.</li><li>Toque em <b>Create API key</b> (ou "Criar chave de API") e copie a chave (começa com <code>AQ.</code> ou <code>AIza</code>).</li><li>Cole abaixo e toque em <b>Testar e salvar</b>.</li></ol>
+<div class="mt">${PV.fi('gk', has ? 'Trocar a chave (a atual está salva)' : 'Sua chave do Google', '', 'text', 'placeholder="AQ... ou AIza..." autocomplete="off" autocapitalize="off" spellcheck="false"')}</div>
 <button class="btn pri w mt2" data-a="geminiSave">${ic('check', 16)} Testar e salvar</button>${has ? `<button class="btn ghost w mt2" data-a="geminiDel">${ic('trash', 15)} Remover a chave deste aparelho</button>` : ''}
 <div id="gkRes" class="mt2"></div>
 <div class="banner mt" style="border-color:var(--warn)">${ic('shield')}<div class="xs"><b>Privacidade:</b> no plano gratuito, o Google pode usar o que é enviado para melhorar os produtos dele. O app só envia à IA o necessário para responder (seus registros resumidos, ou o laudo/rótulo que você escolher ler). Se preferir, não ative: tudo funciona sem IA, com o Coach por regras e os exames digitados. A chave fica <b>só neste aparelho</b>, não vai para a sua conta nem para o dono do app.</div></div>`, { tall: true });
   };
-  A.geminiSave = async () => {
-    const i = PV.$('[data-k="gk"]'), k = ((i && i.value) || PV.form.gk || '').trim(), res = PV.$('#gkRes');
-    if (!/^AIza[\w-]{20,}$/.test(k)) { if (res) res.innerHTML = '<div class="empty">A chave do Google começa com “AIza” e tem cerca de 39 caracteres.</div>'; return; }
-    if (res) res.innerHTML = '<div class="empty">Testando a chave…</div>';
+  A.geminiSave = async (v, btn) => {
+    const i = PV.$('[data-k="gk"]'), k = ((i && i.value) || PV.form.gk || '').replace(/\s+/g, ''), res = PV.$('#gkRes');
+    const show = (h, toast, bad) => { if (res) { res.innerHTML = h; res.scrollIntoView({ behavior: 'smooth', block: 'center' }); } if (toast) PV.toast(toast, bad ? 'bad' : ''); };
+    if (k.length < 20) { show('<div class="empty">Cole a chave inteira do Google (começa com “AQ.” ou “AIza”).</div>', 'Cole a chave do Google', true); return; }
+    if (i) i.blur();
+    const b = btn && btn.closest ? btn.closest('button') : null; if (b) { b.disabled = true; b.textContent = 'Testando a chave…'; }
+    show('<div class="empty">Testando a chave com o Google…</div>');
     try {
       const r = await PV.geminiSampler(k)('Responda apenas: ok', { maxTokens: 50 });
-      if (!r.text) throw { message: 'sem resposta' };
+      if (!r || !r.text) throw { message: 'o Google não respondeu' };
       try { localStorage.setItem(GKEY, k); } catch (e) { /* sem armazenamento */ }
       PV.sample = PV.geminiSampler(k); St.mut('core', c => { c.settings.aiOn = true; });
-      PV.closeSheet(); PV.toast('IA ativada neste aparelho'); PV.render();
-    } catch (e) { if (res) res.innerHTML = `<div class="empty">${esc((e && e.message) || 'Não funcionou')}. Confira se copiou a chave inteira.</div>`; }
+      PV.closeSheet(); PV.toast('IA ativada neste aparelho ✓'); PV.render();
+    } catch (e) {
+      show(`<div class="banner" style="border-color:var(--bad)">${ic('info')}<div class="sm"><b>Não funcionou.</b> ${esc((e && e.message) || 'Erro desconhecido')}.<br><span class="xs mut">Confira se copiou a chave inteira, sem espaços. Se a chave acabou de ser criada, espere 1 minuto e tente de novo.</span></div></div>`, 'A chave não funcionou', true);
+      if (b) { b.disabled = false; b.innerHTML = `${ic('check', 16)} Testar e salvar`; }
+    }
   };
   A.geminiDel = () => { try { localStorage.removeItem(GKEY); } catch (e) { /* segue */ } if (PV.sample && PV.sample.provider === 'gemini') PV.sample = null; PV.closeSheet(); PV.toast('Chave removida deste aparelho'); PV.render(); };
   /* Card para o Coach e a Central Saúde quando não há IA (site próprio) */
